@@ -355,6 +355,26 @@ describe("Write Workflows", () => {
   );
 
   it(
+    "editor asks to move one section above another on a page",
+    runScenarioTest({
+      prompt:
+        "On the homepage, move the last section in the contentRows property so it sits above the first section. Use inspect-blocks to find the sections, then use move-block to reorder them.",
+      tools: [
+        "search-content",
+        "get-page",
+        "list-children",
+        "inspect-blocks",
+        "move-block",
+        "sort-children",
+      ],
+      requiredTools: ["inspect-blocks", "move-block"],
+      successPattern: /moved|reorder|above|order|first/i,
+      verbose: true,
+    }),
+    timeout
+  );
+
+  it(
     "editor asks to remove a block from a page",
     runScenarioTest({
       prompt:
@@ -437,26 +457,6 @@ describe("Write Workflows", () => {
       ],
       requiredTools: ["add-library-block"],
       successPattern: /added|librar|shared|linked/i,
-      verbose: true,
-    }),
-    timeout
-  );
-
-  it(
-    "editor asks to move one section above another on a page",
-    runScenarioTest({
-      prompt:
-        "On the homepage, move the last section in the contentRows property so it sits above the first section. Use inspect-blocks to find the sections, then use move-block to reorder them.",
-      tools: [
-        "search-content",
-        "get-page",
-        "list-children",
-        "inspect-blocks",
-        "move-block",
-        "sort-children",
-      ],
-      requiredTools: ["inspect-blocks", "move-block"],
-      successPattern: /moved|reorder|above|order|first/i,
       verbose: true,
     }),
     timeout
