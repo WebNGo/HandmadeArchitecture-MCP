@@ -7,14 +7,21 @@
  * fields missing, regex/length violations, etc. The agent then trusts the 200 OK
  * and moves on, only discovering the problem on a later publish (or never).
  *
- * This helper runs the same validation the backoffice does on save: it POSTs the
- * current doc payload to `/umbraco/management/api/v1/document/validate` (via the
- * `validate-document` chained CMS tool) and parses the resulting RFC 7807
- * ValidationProblemDetails back into a structured, LLM-readable shape.
+ * This helper runs the same validation the backoffice does on save: it PUTs the
+ * current doc payload to `/umbraco/management/api/v1/document/{id}/validate` (via
+ * the `validate-document-update` chained CMS tool — the **update** validation
+ * endpoint, which only requires Update permission on the document itself) and
+ * parses the resulting RFC 7807 ValidationProblemDetails back into a structured,
+ * LLM-readable shape.
  *
- * Returns `{ valid: true, errors: [] }` on success or when validation cannot be
- * reached — never throws. Callers attach the result to their tool output so the
- * agent can react in the same turn instead of trusting a successful save.
+ * Returns `{ valid: true, errors: [] }` on success, `{ valid: false, errors }`
+ * on a real validation failure, or `{ valid: true, available: false, errors: [] }`
+ * when validation couldn't be run at all (a 401/403 on the validation call
+ * itself) — never throws. Callers attach the result to their tool output, and
+ * should compose their response message with `describeValidationOutcome`
+ * below rather than branching on `valid` alone, so the agent reacts to the
+ * right one of those three outcomes in the same turn instead of trusting a
+ * successful save.
  */
 
 import { z } from "zod";
@@ -35,6 +42,12 @@ export const validationErrorSchema = z.object({
 export const validationResultSchema = z
   .object({
     valid: z.boolean().describe("True when the saved document passes server-side validation and is publishable."),
+    available: z
+      .boolean()
+      .optional()
+      .describe(
+        "False when server-side validation could not be run — e.g. an expired session or a user without access to this document at all. Omitted (or true) means validation actually ran. When `available` is false, `valid` is reported as true as a non-committal default: this means 'validation was skipped', not 'confirmed publishable' — don't tell the editor the page passed validation, just that it couldn't be checked."
+      ),
     errors: z
       .array(validationErrorSchema)
       .describe(
@@ -51,9 +64,9 @@ export type ValidationResult = z.infer<typeof validationResultSchema>;
  * Validate the saved state of a document.
  *
  * Refetches the document so the payload reflects the post-save state, then calls
- * the chained `validate-document` tool. Returns a structured result that is safe
- * to attach to tool output regardless of outcome (success, network failure,
- * unparseable response — all collapse to a stable shape).
+ * the chained `validate-document-update` tool. Returns a structured result that is
+ * safe to attach to tool output regardless of outcome (success, network failure,
+ * unparseable response, insufficient permission — all collapse to a stable shape).
  *
  * Pass `doc` to skip the refetch when the caller already has the post-save doc
  * in hand (e.g. just after a chained update that returns the updated document).
@@ -92,27 +105,66 @@ export async function validateDocumentState(
     culture: v.culture ?? null,
   }));
 
-  // get-document-by-id doesn't expose the parent, but validate-document needs it —
-  // Umbraco checks "is this document type allowed under this parent" during
-  // validation, and omitting it is only correct for a root-level document.
-  // get-item-document (the lightweight item lookup) carries `parent` for this.
-  const itemResult = await chainCms("get-item-document", { id: [id] });
-  const parent = itemResult.ok ? itemResult.data.items[0]?.parent ?? null : null;
-
-  const result = await chainCms("validate-document", {
+  const result = await chainCms("validate-document-update", {
     id,
-    documentType: { id: target.documentType.id },
-    template: target.template ? { id: target.template.id } : null,
-    parent: parent ? { id: parent.id } : null,
-    values,
-    variants,
+    data: {
+      template: target.template ? { id: target.template.id } : null,
+      values,
+      variants,
+    },
   });
 
   if (result.ok) {
     return { valid: true, errors: [] };
   }
 
+  // The update-validation endpoint only requires Update permission on the
+  // document, but a 401/403 can still surface (an expired token, a user with
+  // no access to the document at all). That's "we couldn't check", not "this
+  // page is broken" — don't report it as a document-level validation error.
+  if (isPermissionDenied(result.errorResult)) {
+    return { valid: true, available: false, errors: [] };
+  }
+
   return { valid: false, errors: parseValidationErrors(result.errorResult, values) };
+}
+
+/** Appended to a tool's base success message when validation couldn't be run at all. */
+export const VALIDATION_UNAVAILABLE_NOTE =
+  "validation could not be run (insufficient permission or an auth problem) — publishability is unconfirmed";
+
+/**
+ * Compose a tool's response message from a validation outcome and its own
+ * base success message (e.g. "Updated 2 field(s) on \"X\" (saved, not published)").
+ *
+ * Checks `available` before `valid`: callers that branch on `valid` alone
+ * would report a 401/403 "we couldn't check" outcome as an indistinguishable
+ * pass, since `validateDocumentState` reports `valid: true` as a
+ * non-committal default in that case. Use this for the common
+ * "— but N validation error(s)..." phrasing; a tool with its own distinct
+ * invalid-case wording (e.g. rollback-page) should still check
+ * `validation.available === false` first and fall back to its own phrasing
+ * otherwise.
+ */
+export function describeValidationOutcome(baseMessage: string, validation: ValidationResult): string {
+  if (validation.available === false) {
+    return `${baseMessage} — ${VALIDATION_UNAVAILABLE_NOTE}`;
+  }
+  return validation.valid
+    ? baseMessage
+    : `${baseMessage} — but ${validation.errors.length} validation error(s) must be resolved before this page can be published`;
+}
+
+/**
+ * True when the chained tool failed with an HTTP 401/403 — an auth/permission
+ * problem, not a validation outcome. `chainCms` preserves the inner
+ * ProblemDetails' `status` through `extractInnerProblemDetails`, so it's still
+ * readable here via the same `content[0].text` JSON parse `parseValidationErrors`
+ * uses for the error body itself.
+ */
+function isPermissionDenied(errorResult: unknown): boolean {
+  const structured = extractStructured(errorResult);
+  return structured?.status === 401 || structured?.status === 403;
 }
 
 /**

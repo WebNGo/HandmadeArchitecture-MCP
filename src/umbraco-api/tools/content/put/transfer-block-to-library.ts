@@ -11,14 +11,14 @@ import {
   unpublishedCulturesOf,
 } from "../../helpers/library-blocks.js";
 import { fetchPreviewUrl, previewUrlSchema } from "../../helpers/preview-url.js";
-import { validateDocumentState, validationResultSchema } from "../../helpers/validate-document.js";
+import { validateDocumentState, validationResultSchema, describeValidationOutcome } from "../../helpers/validate-document.js";
 
 const inputSchema = {
-  id: z.string().uuid().describe("The ID of the page containing the block"),
+  id: z.guid().describe("The ID of the page containing the block"),
   propertyAlias: z.string().describe("The document property alias holding the block (e.g. 'contentRows'). Use inspect-blocks to find this."),
-  contentKey: z.string().uuid().describe("The contentKey of the local block to transfer. Use inspect-blocks to find this."),
+  contentKey: z.guid().describe("The contentKey of the local block to transfer. Use inspect-blocks to find this."),
   name: z.string().min(1).describe("Name for the new Library Element (required, as in the back office's Transfer to Library dialog). Pick a name that says what the content is, so editors can find it in the Library."),
-  parentFolderId: z.string().uuid().optional().describe("Library folder to create the Element in. Omit to create it at the Library root. Use list-element-children to find folders."),
+  parentFolderId: z.guid().optional().describe("Library folder to create the Element in. Omit to create it at the Library root. Use list-element-children to find folders."),
   publish: z.boolean().optional().default(true).describe("Publish the new Element in the languages the block is shown in (default true, as the back office does). With false the Element stays a draft and the block will not render on the site until the Element is published with publish-element."),
   culture: z.string().nullable().optional().describe("Culture code if the document property is variant"),
   segment: z.string().nullable().optional().describe("Segment if the document property is variant"),
@@ -152,9 +152,7 @@ const tool: ToolDefinition<typeof inputSchema, typeof outputSchema> = {
     }
 
     const validation = await validateDocumentState(id);
-    const message = validation.valid
-      ? baseMessage
-      : `${baseMessage} — but ${validation.errors.length} validation error(s) must be resolved before this page can be published`;
+    const message = describeValidationOutcome(baseMessage, validation);
 
     return createToolResult({
       message,

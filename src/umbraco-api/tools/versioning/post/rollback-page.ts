@@ -2,14 +2,14 @@ import { z } from "zod";
 import { withStandardDecorators, createToolResult, createToolResultError, ToolDefinition, encodeCursor, requestApproval } from "@umbraco-cms/mcp-server-sdk";
 import { chainCms } from "../../../cms-chain.js";
 import { fetchPreviewUrl, previewUrlSchema } from "../../helpers/preview-url.js";
-import { validateDocumentState, validationResultSchema } from "../../helpers/validate-document.js";
+import { validateDocumentState, validationResultSchema, VALIDATION_UNAVAILABLE_NOTE } from "../../helpers/validate-document.js";
 import { resolveUserName } from "../../helpers/resolve-user-names.js";
 
 const inputSchema = {
-  id: z.string().uuid().describe("The page ID to rollback"),
-  // versionId uses z.guid() (permissive 8-4-4-4-12 hex) rather than z.uuid() because
-  // Umbraco emits sequential version IDs like 000005e3-0000-0000-0000-000000000000
-  // which don't satisfy RFC 4122's version/variant nibble checks.
+  // Umbraco keys use z.guid() (permissive 8-4-4-4-12 hex), never z.string().uuid():
+  // Umbraco emits keys such as sequential version IDs (000005e3-0000-0000-0000-000000000000)
+  // that don't satisfy RFC 4122's version/variant nibble checks.
+  id: z.guid().describe("The page ID to rollback"),
   versionId: z.guid().describe("The version ID to rollback to (from list-versions)"),
   culture: z.string().optional().describe("Optional culture code for variant-specific rollback (e.g. 'en-US')"),
 };
@@ -91,9 +91,12 @@ const tool: ToolDefinition<typeof inputSchema, typeof outputSchema> = {
 
     const validation = await validateDocumentState(id);
     const baseMessage = `Rolled back "${pageName}" to a previous version. The draft has been updated. Publish the page to make this version live.`;
-    const message = validation.valid
-      ? baseMessage
-      : `${baseMessage} However, ${validation.errors.length} validation error(s) must be resolved before this version can be published — the doc-type schema may have changed since this version was saved.`;
+    const message =
+      validation.available === false
+        ? `${baseMessage} — ${VALIDATION_UNAVAILABLE_NOTE}`
+        : validation.valid
+          ? baseMessage
+          : `${baseMessage} However, ${validation.errors.length} validation error(s) must be resolved before this version can be published — the doc-type schema may have changed since this version was saved.`;
 
     return createToolResult({
       message,

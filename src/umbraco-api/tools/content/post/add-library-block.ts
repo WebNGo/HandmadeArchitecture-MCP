@@ -4,22 +4,22 @@ import { chainCms } from "../../../cms-chain.js";
 import { toPlacement } from "../../helpers/block-builder.js";
 import { elementVariantStates, unpublishedCulturesOf } from "../../helpers/library-blocks.js";
 import { fetchPreviewUrl, previewUrlSchema } from "../../helpers/preview-url.js";
-import { validateDocumentState, validationResultSchema } from "../../helpers/validate-document.js";
+import { validateDocumentState, validationResultSchema, describeValidationOutcome } from "../../helpers/validate-document.js";
 
 const positionSchema = z.object({
   mode: z.enum(["append", "prepend", "before", "after"]).describe("Where to place the block relative to existing blocks (within a BlockGrid area when areaKey is given)"),
-  anchorContentKey: z.string().uuid().optional().describe("Required for 'before' or 'after' — the contentKey (or a Library block's layoutKey) of the anchor block"),
+  anchorContentKey: z.guid().optional().describe("Required for 'before' or 'after' — the contentKey (or a Library block's layoutKey) of the anchor block"),
 }).optional();
 
 const inputSchema = {
-  id: z.string().uuid().describe("The ID of the page to add the block to"),
+  id: z.guid().describe("The ID of the page to add the block to"),
   propertyAlias: z.string().describe("The document property alias of the BlockList, BlockGrid, or Rich Text property (e.g. 'contentRows'). Use inspect-blocks to find this."),
-  elementId: z.string().uuid().describe("The ID of the existing Library Element to insert. Use search-elements or list-element-children to find it. Its element type must be allowed in this property."),
+  elementId: z.guid().describe("The ID of the existing Library Element to insert. Use search-elements or list-element-children to find it. Its element type must be allowed in this property."),
   position: positionSchema.describe("Where to insert the block. Defaults to 'append'."),
   columnSpan: z.number().int().min(1).max(12).optional().describe("BlockGrid only — column span (1-12). Defaults to 12."),
   rowSpan: z.number().int().min(1).optional().describe("BlockGrid only — row span. Defaults to 1."),
-  areaKey: z.string().uuid().optional().describe("BlockGrid only — insert into this named area of a parent block instead of the top-level rows"),
-  parentContentKey: z.string().uuid().optional().describe("BlockGrid only — required with areaKey: the contentKey of the block that owns the area"),
+  areaKey: z.guid().optional().describe("BlockGrid only — insert into this named area of a parent block instead of the top-level rows"),
+  parentContentKey: z.guid().optional().describe("BlockGrid only — required with areaKey: the contentKey of the block that owns the area"),
   settingsValues: z.array(z.object({
     alias: z.string().describe("The settings property alias"),
     value: z.any().describe("The value for the settings property"),
@@ -108,9 +108,7 @@ const tool: ToolDefinition<typeof inputSchema, typeof outputSchema> = {
         : `${added} — the Element is not published yet, so the block won't render until it is (publish-element)`;
     }
     const validation = await validateDocumentState(id);
-    const message = validation.valid
-      ? baseMessage
-      : `${baseMessage} — but ${validation.errors.length} validation error(s) must be resolved before this page can be published`;
+    const message = describeValidationOutcome(baseMessage, validation);
 
     return createToolResult({
       message,

@@ -16,7 +16,7 @@ import { validationResultSchema } from "../../helpers/validate-document.js";
 
 const positionSchema = z.object({
   mode: z.enum(["append", "prepend", "before", "after"]).describe("Where to place the new block relative to existing blocks"),
-  anchorContentKey: z.string().uuid().optional().describe("Required for 'before' or 'after' — the contentKey of the anchor block"),
+  anchorContentKey: z.guid().optional().describe("Required for 'before' or 'after' — the contentKey of the anchor block"),
 }).optional();
 
 const valueSchema = z.object({
@@ -25,12 +25,12 @@ const valueSchema = z.object({
 });
 
 const inputSchema = {
-  id: z.string().uuid().describe("The ID of the page containing the BlockList property"),
+  id: z.guid().describe("The ID of the page containing the BlockList property"),
   propertyAlias: z.string().describe("The document property alias holding the BlockList (e.g. 'mainContent'). Use inspect-blocks first to find this."),
-  contentTypeKey: z.string().uuid().describe("The element type ID for the new block's content. Use inspect-blocks on a page that already has this kind of block to find it."),
+  contentTypeKey: z.guid().describe("The element type ID for the new block's content. Use inspect-blocks on a page that already has this kind of block to find it."),
   values: z.array(valueSchema).min(1).describe("Initial values for the new block's content properties (at least one required)"),
   position: positionSchema.describe("Where to insert the new block. Defaults to 'append'."),
-  settingsTypeKey: z.string().uuid().optional().describe("Optional element type ID for the new block's settings"),
+  settingsTypeKey: z.guid().optional().describe("Optional element type ID for the new block's settings"),
   settingsValues: z.array(valueSchema).optional().describe("Required when settingsTypeKey is supplied — the initial settings property values"),
   culture: z.string().nullable().optional().describe("Culture code if the document property is variant"),
   segment: z.string().nullable().optional().describe("Segment if the document property is variant"),
@@ -47,7 +47,7 @@ const outputSchema = z.object({
 
 const tool: ToolDefinition<typeof inputSchema, typeof outputSchema> = {
   name: "add-blocklist-block",
-  description: "Add a new block to a BlockList property on a page. Use inspect-blocks first to find the propertyAlias and a sample contentTypeKey. For non-string property values inside the block (media pickers, content pickers, image cropper, slider, color, date, etc.) call get-property-value-template with the editor alias first to see the expected JSON shape. For BlockGrid use add-blockgrid-block; for blocks inside a Rich Text property use add-rte-block. Changes are saved as a draft, NOT published.",
+  description: "Add a new block to a BlockList property on a page. Use inspect-blocks first to find the propertyAlias and a sample contentTypeKey. For non-string property values inside the block (media pickers, content pickers, image cropper, slider, color, date, etc.) call get-property-value-template with the editor alias first to see the expected JSON shape. For BlockGrid use add-blockgrid-block; for blocks inside a Rich Text property use add-rte-block. Changes are saved as a draft, NOT published. Properties you leave out get the default their data type configures, as in the backoffice (Slider initial value, True/False default, Integer/Decimal min, Markdown default text); a value you pass, including 0 or false, is kept as-is.",
   inputSchema,
   outputSchema,
   slices: ["create"],
@@ -83,7 +83,7 @@ const tool: ToolDefinition<typeof inputSchema, typeof outputSchema> = {
     const cultureValue = culture ?? null;
     const segmentValue = segment ?? null;
 
-    const blockProperties = await toNewBlockProperties(contentTypeKey, values, settingsTypeKey, settingsValues, cultureValue, segmentValue);
+    const blockProperties = await toNewBlockProperties(contentTypeKey, values, settingsTypeKey, settingsValues, cultureValue, segmentValue, { documentTypeId: doc.documentType.id, propertyAlias });
     if (!blockProperties.ok) return blockProperties.errorResult;
 
     const createResult = await chainCms("create-document-block", {
