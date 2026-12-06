@@ -314,7 +314,7 @@ describe("Write Workflows", () => {
     "editor asks to add a new block under an existing one",
     runScenarioTest({
       prompt:
-        "Add a new block of the same type to the end of the contentRows property on the homepage. Use inspect-blocks to find the property and a sample contentTypeKey on the homepage, then call add-blocklist-block to append the new block. Pick any one of the block's properties to seed with a placeholder string value.",
+        'Add a new block of the same type to the end of the contentRows property on the homepage. Use inspect-blocks to find the property and a sample contentTypeKey on the homepage, then call add-blocklist-block to append the new block. Seed exactly one of the block\'s string properties with this exact placeholder value: "eval-placeholder-block" (needed so a later step can find this exact block).',
       tools: [
         "search-content",
         "get-page",
@@ -327,25 +327,6 @@ describe("Write Workflows", () => {
       ],
       requiredTools: ["inspect-blocks", "add-blocklist-block"],
       successPattern: /added|block|saved|new/i,
-      verbose: true,
-    }),
-    timeout
-  );
-
-  it(
-    "editor asks to remove a block from a page",
-    runScenarioTest({
-      prompt:
-        "Remove the LAST block (the one most recently added, at the end of the list) from the contentRows property on the homepage. Use inspect-blocks to find the property and that block's contentKey, then call delete-block to remove it.",
-      tools: [
-        "search-content",
-        "get-page",
-        "list-children",
-        "inspect-blocks",
-        "delete-block",
-      ],
-      requiredTools: ["inspect-blocks", "delete-block"],
-      successPattern: /remove|deleted|gone|saved/i,
       verbose: true,
     }),
     timeout
@@ -366,6 +347,25 @@ describe("Write Workflows", () => {
       ],
       requiredTools: ["inspect-blocks", "move-block"],
       successPattern: /moved|reorder|above|order|first/i,
+      verbose: true,
+    }),
+    timeout
+  );
+
+  it(
+    "editor asks to remove a block from a page",
+    runScenarioTest({
+      prompt:
+        'Remove the block from the contentRows property on the homepage whose properties contain the placeholder value "eval-placeholder-block" (added earlier in this test run). Use inspect-blocks to find it and read its contentKey, then call delete-block to remove it.',
+      tools: [
+        "search-content",
+        "get-page",
+        "list-children",
+        "inspect-blocks",
+        "delete-block",
+      ],
+      requiredTools: ["inspect-blocks", "delete-block"],
+      successPattern: /remove|deleted|gone|saved/i,
       verbose: true,
     }),
     timeout
