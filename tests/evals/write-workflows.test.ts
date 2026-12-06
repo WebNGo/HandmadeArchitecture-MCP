@@ -336,7 +336,7 @@ describe("Write Workflows", () => {
     "editor asks to remove a block from a page",
     runScenarioTest({
       prompt:
-        "Remove a block from the contentRows property on the homepage. Use inspect-blocks to find the property and pick any block's contentKey, then call delete-block to remove it.",
+        "Remove the LAST block (the one most recently added, at the end of the list) from the contentRows property on the homepage. Use inspect-blocks to find the property and that block's contentKey, then call delete-block to remove it.",
       tools: [
         "search-content",
         "get-page",
