@@ -237,6 +237,79 @@ describe("display order (#407)", () => {
     expect(keysOf(property.blocks)).toEqual([KEY_B, KEY_A]);
   });
 
+  it("marks every RTE block orphaned when none of its contentData keys appear in the markup", () => {
+    // Deliberate: the CMS renders RTE blocks from the markup tags, not from
+    // `blocks.contentData`, so content with no matching tag genuinely isn't
+    // displayed — this isn't a bug, it's the correct read of "not placed".
+    const [property] = collectBlockProperties([{
+      alias: "body",
+      value: {
+        markup: "<p>no block tags here</p>",
+        blocks: {
+          contentData: [blockEntry(KEY_A), blockEntry(KEY_B)],
+          settingsData: [],
+          layout: { "Umbraco.RichText": [] },
+          expose: [],
+        },
+      },
+    }]);
+    expect(property.blocks.every((b) => b.orphaned)).toBe(true);
+    expect(keysOf(property.blocks).sort()).toEqual([KEY_A, KEY_B].sort());
+  });
+
+  it("counts only each area's items toward the depth cap, not the area wrapper itself", () => {
+    // Before the fix, each BlockGrid nesting level cost 2 depth units (one for
+    // `areas`, one for `items`), so real nesting well short of
+    // MAX_BLOCK_WALK_DEPTH got falsely marked orphaned. A 15-level chain is
+    // past the old effective limit (~9-10 levels) but inside the real one.
+    const DEPTH = 15;
+    const keyAt = (level: number) => `99999999-0000-4000-8000-${String(level).padStart(12, "0")}`;
+    function buildLevel(level: number): Record<string, unknown> {
+      return {
+        contentKey: keyAt(level),
+        areas: level + 1 < DEPTH ? [{ key: "area-1", items: [buildLevel(level + 1)] }] : [],
+      };
+    }
+    const value = {
+      contentData: Array.from({ length: DEPTH }, (_, level) => blockEntry(keyAt(level))),
+      settingsData: [],
+      layout: { "Umbraco.BlockGrid": [buildLevel(0)] },
+      expose: [],
+    };
+    const order = layoutBlockOrder(value);
+    expect(order).toEqual(Array.from({ length: DEPTH }, (_, level) => keyAt(level)));
+    const [property] = collectBlockProperties([{ alias: "grid", editorAlias: "Umbraco.BlockGrid", value }]);
+    expect(property.blocks.some((b) => b.orphaned)).toBe(false);
+  });
+
+  it("still bails out past the depth cap for a chain this deep, rather than recursing unbounded", () => {
+    // Regression guard: reading `areas` in place (rather than routing it back
+    // through `walkLayoutKeys` at an unchanged depth) must not let an
+    // `areas`-heavy chain dodge MAX_BLOCK_WALK_DEPTH (20) the way the naive
+    // "don't charge depth for areas at all" fix would. 40 real levels is well
+    // past the cap; the walk must stop partway through rather than recursing
+    // the full 40 (and must not throw).
+    const DEPTH = 40;
+    const keyAt = (level: number) => `88888888-0000-4000-8000-${String(level).padStart(12, "0")}`;
+    function buildLevel(level: number): Record<string, unknown> {
+      return {
+        contentKey: keyAt(level),
+        areas: level + 1 < DEPTH ? [{ key: "area-1", items: [buildLevel(level + 1)] }] : [],
+      };
+    }
+    const value = { contentData: [], settingsData: [], layout: { "Umbraco.BlockGrid": [buildLevel(0)] }, expose: [] };
+    let order: string[] | null = null;
+    expect(() => { order = layoutBlockOrder(value); }).not.toThrow();
+    // Pin the exact cutoff (MAX_BLOCK_WALK_DEPTH = 20, not exported, hardcoded
+    // here the same way the sibling block-in-block depth-cap test does) so a
+    // regression that shifts the boundary — e.g. back to the 2-per-level
+    // accounting this fix replaces, or an off-by-one — fails this test instead
+    // of slipping through a loose "some truncation happened" bound.
+    expect(order).toEqual(Array.from({ length: 20 }, (_, level) => keyAt(level)));
+    expect(order).toContain(keyAt(19));
+    expect(order).not.toContain(keyAt(20));
+  });
+
   it("lists contentData entries with no layout entry last, marked orphaned, instead of dropping them", () => {
     const [property] = collectBlockProperties([{
       alias: "mainContent",
