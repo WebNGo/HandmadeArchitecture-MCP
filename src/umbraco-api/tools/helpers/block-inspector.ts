@@ -7,6 +7,10 @@
  * array under `blocks.contentData`. Only the entity fetched and the surrounding
  * output differ (documents carry a `previewUrl`, elements do not).
  *
+ * Blocks are reported in display order. `contentData` is an unordered pool of
+ * block content looked up by key; the order lives in the `layout` (BlockList /
+ * BlockGrid) or in the `markup` (Rich Text), which is what `move-block` changes.
+ *
  * The walk, the output schema for the block tree, and the shape predicates live
  * here so the two tools stay in lockstep. Predicates are re-exported from
  * `block-builder.ts`, which already owned them for the add/delete block tools.
@@ -31,6 +35,8 @@ export interface InspectedBlock {
   contentTypeKey: string;
   /** Present only when the block's layout entry wires up a settings entry. */
   settingsKey?: string;
+  /** Present (true) only when nothing in the layout/markup references the block. */
+  orphaned?: true;
   properties: InspectedBlockProperty[];
 }
 
@@ -56,11 +62,12 @@ export function blockPropertiesSchema(editTool: string) {
       contentKey: z.string().describe(`The block's unique key — use this with ${editTool}`),
       contentTypeKey: z.string().describe("The block's element type ID"),
       settingsKey: z.string().optional().describe("The key of the block's settings entry. Absent when the block has no settings."),
+      orphaned: z.literal(true).optional().describe("Present (true) only when the block's content exists but nothing in the layout/markup places it, so it isn't displayed. Orphaned blocks are listed after the displayed ones."),
       properties: z.array(z.object({
         alias: z.string(),
         value: z.any(),
       })),
-    })),
+    })).describe("The blocks in display order (BlockGrid: each block, then the blocks in its areas), followed by any orphaned blocks"),
   }));
 }
 
@@ -141,16 +148,96 @@ export function collectBlockProperties(
   return filtered
     .filter((v) => isBlockListOrGridValue(v.value) || isRteWithBlocks(v.value))
     .map((v) => {
-      const value = v.value as { contentData?: unknown[]; blocks?: { contentData?: unknown[] } };
+      const value = v.value as { markup?: string; contentData?: unknown[]; blocks?: { contentData?: unknown[] } };
       // RTE-with-blocks nests the block container (contentData + layout) one
       // level down under `blocks`; BlockList/BlockGrid carry it at the top.
-      const container = isRteWithBlocks(value) ? value.blocks! : value;
+      const isRte = isRteWithBlocks(value);
+      const container = isRte ? value.blocks! : value;
+      const displayOrder = isRte ? rteMarkupBlockOrder(value.markup) : layoutBlockOrder(container);
       return {
         propertyAlias: v.alias,
-        editorAlias: isRteWithBlocks(value) ? "Umbraco.RichText" : (v.editorAlias ?? undefined),
-        blocks: withSettingsKeys(extractBlocks(container.contentData!), container),
+        editorAlias: isRte ? "Umbraco.RichText" : (v.editorAlias ?? undefined),
+        blocks: withSettingsKeys(inDisplayOrder(extractBlocks(container.contentData!), displayOrder), container),
       };
     });
+}
+
+/**
+ * `<umb-rte-block>` / `<umb-rte-block-inline>` elements carry the block's
+ * content key; their order in the markup is the order the blocks display in.
+ * Same pattern as the chained CMS move tool's own markup reader.
+ */
+const RTE_BLOCK_KEY_PATTERN = /<umb-rte-block(?:-inline)?\b[^>]*\bdata-content-key=["']([^"']+)["']/gi;
+
+/** Content keys in the order the RTE markup places them. */
+export function rteMarkupBlockOrder(markup: string | null | undefined): string[] {
+  return Array.from((markup ?? "").matchAll(RTE_BLOCK_KEY_PATTERN), (m) => m[1]);
+}
+
+/**
+ * Content keys in display order, read from a BlockList/BlockGrid container's
+ * `layout`. BlockGrid entries are walked depth-first: a block comes before the
+ * blocks in its `areas[].items[]`, matching how the grid reads top to bottom.
+ *
+ * Returns null when the container has no layout object at all — there is then
+ * no order to apply, and callers keep `contentData` order. This is distinct
+ * from an empty array (a layout object present but placing nothing), so never
+ * collapse the two with `?? []` / `|| []` before passing the result on —
+ * that would turn "no layout, trust contentData" into "layout empty, orphan
+ * everything."
+ */
+export function layoutBlockOrder(container: unknown): string[] | null {
+  const layout = (container as { layout?: unknown } | null)?.layout;
+  if (!layout || typeof layout !== "object") return null;
+  const keys: string[] = [];
+  walkLayoutKeys(Object.values(layout as Record<string, unknown>), keys, 0);
+  return keys;
+}
+
+function walkLayoutKeys(entries: unknown[], into: string[], depth: number): void {
+  if (depth > MAX_BLOCK_WALK_DEPTH) return;
+  for (const entry of entries) {
+    if (Array.isArray(entry)) {
+      walkLayoutKeys(entry, into, depth + 1);
+      continue;
+    }
+    if (!entry || typeof entry !== "object") continue;
+    const candidate = entry as { contentKey?: unknown; areas?: unknown; items?: unknown };
+    if (typeof candidate.contentKey === "string" && candidate.contentKey.length > 0) {
+      into.push(candidate.contentKey);
+    }
+    for (const nested of [candidate.areas, candidate.items]) {
+      if (Array.isArray(nested)) walkLayoutKeys(nested, into, depth + 1);
+    }
+  }
+}
+
+/**
+ * Put blocks in display order. Blocks the order places come first, in that
+ * order; any block it doesn't place (content with no layout entry / markup
+ * element) follows in `contentData` order, marked `orphaned` rather than
+ * dropped, so a caller can still see — and clean up — the data. A key the
+ * order lists more than once, or one with no content, is skipped. A null order
+ * (no layout at all) leaves `contentData` order untouched.
+ */
+export function inDisplayOrder(blocks: InspectedBlock[], order: ReadonlyArray<string> | null): InspectedBlock[] {
+  if (order === null) return blocks;
+  const byKey = new Map<string, InspectedBlock>();
+  for (const block of blocks) {
+    if (block.contentKey && !byKey.has(block.contentKey)) byKey.set(block.contentKey, block);
+  }
+  const placed = new Set<InspectedBlock>();
+  const ordered: InspectedBlock[] = [];
+  for (const key of order) {
+    const block = byKey.get(key);
+    if (!block || placed.has(block)) continue;
+    placed.add(block);
+    ordered.push(block);
+  }
+  const orphans = blocks
+    .filter((b) => !placed.has(b))
+    .map((b): InspectedBlock => ({ ...b, orphaned: true }));
+  return [...ordered, ...orphans];
 }
 
 /** Cap on how many `availableBlocks` entries get enriched/returned — a page
