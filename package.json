@@ -1,6 +1,6 @@
 {
   "name": "@umbraco-cms/mcp-editor",
-  "version": "19.0.0-rc.2",
+  "version": "19.0.0-rc.3",
   "type": "module",
   "description": "MCP server that gives AI assistants editorial control over Umbraco CMS content",
   "main": "dist/index.js",
