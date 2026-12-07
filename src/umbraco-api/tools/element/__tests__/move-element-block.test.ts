@@ -243,6 +243,12 @@ describe("move-element-block", () => {
       const value = await readValue(gridFixture.gridPropertyAlias!);
       const parent = value.layout["Umbraco.BlockGrid"].find((e: any) => e.contentKey === GRID_PARENT_KEY);
       expect(parent.areas[0].items.map((i: any) => i.contentKey)).toEqual([GRID_B, GRID_A]);
+
+      // inspect-element-blocks reads the moved grid order back, depth-first (#407).
+      const inspected = await callTool(inspectElementBlocksTool, { id: gridFixture.elementId, propertyAlias: gridFixture.gridPropertyAlias }, extra);
+      expect(inspected.isError).toBeFalsy();
+      const [gridProperty] = (getStructuredContent(inspected) as any).blockProperties;
+      expect(gridProperty.blocks.map((b: any) => b.contentKey)).toEqual([GRID_ROOT_KEY, GRID_PARENT_KEY, GRID_B, GRID_A]);
     }, 60000);
 
     it("passes through the CMS error when moving a grid block next to one in another area", async () => {
@@ -276,6 +282,12 @@ describe("move-element-block", () => {
       expect(value.markup.indexOf(RTE_B)).toBeLessThan(value.markup.indexOf(RTE_A));
       // Before RTE_A, which followed the intro paragraph — so still after it.
       expect(value.markup.indexOf("intro paragraph")).toBeLessThan(value.markup.indexOf(RTE_B));
+
+      // inspect-element-blocks reads the moved RTE markup order back (#407).
+      const inspected = await callTool(inspectElementBlocksTool, { id: gridFixture.elementId, propertyAlias: gridFixture.rtePropertyAlias }, extra);
+      expect(inspected.isError).toBeFalsy();
+      const [rteProperty] = (getStructuredContent(inspected) as any).blockProperties;
+      expect(rteProperty.blocks.map((b: any) => b.contentKey)).toEqual([RTE_B, RTE_A]);
     }, 60000);
   });
 });

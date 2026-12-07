@@ -180,7 +180,11 @@ export function rteMarkupBlockOrder(markup: string | null | undefined): string[]
  * blocks in its `areas[].items[]`, matching how the grid reads top to bottom.
  *
  * Returns null when the container has no layout object at all — there is then
- * no order to apply, and callers keep `contentData` order.
+ * no order to apply, and callers keep `contentData` order. This is distinct
+ * from an empty array (a layout object present but placing nothing), so never
+ * collapse the two with `?? []` / `|| []` before passing the result on —
+ * that would turn "no layout, trust contentData" into "layout empty, orphan
+ * everything."
  */
 export function layoutBlockOrder(container: unknown): string[] | null {
   const layout = (container as { layout?: unknown } | null)?.layout;
@@ -194,7 +198,7 @@ function walkLayoutKeys(entries: unknown[], into: string[], depth: number): void
   if (depth > MAX_BLOCK_WALK_DEPTH) return;
   for (const entry of entries) {
     if (Array.isArray(entry)) {
-      walkLayoutKeys(entry, into, depth);
+      walkLayoutKeys(entry, into, depth + 1);
       continue;
     }
     if (!entry || typeof entry !== "object") continue;
@@ -217,7 +221,7 @@ function walkLayoutKeys(entries: unknown[], into: string[], depth: number): void
  * (no layout at all) leaves `contentData` order untouched.
  */
 export function inDisplayOrder(blocks: InspectedBlock[], order: ReadonlyArray<string> | null): InspectedBlock[] {
-  if (!order) return blocks;
+  if (order === null) return blocks;
   const byKey = new Map<string, InspectedBlock>();
   for (const block of blocks) {
     if (block.contentKey && !byKey.has(block.contentKey)) byKey.set(block.contentKey, block);
