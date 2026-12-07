@@ -206,9 +206,19 @@ function walkLayoutKeys(entries: unknown[], into: string[], depth: number): void
     if (typeof candidate.contentKey === "string" && candidate.contentKey.length > 0) {
       into.push(candidate.contentKey);
     }
-    for (const nested of [candidate.areas, candidate.items]) {
-      if (Array.isArray(nested)) walkLayoutKeys(nested, into, depth + 1);
+    // A BlockGrid area wrapper (`{ key, items }`) isn't itself a nesting level —
+    // only its `items` are, so area wrappers are read in place here rather than
+    // passed through this function recursively: every recursive call below still
+    // pays exactly one depth unit, so an `areas`-only chain can't walk past
+    // `MAX_BLOCK_WALK_DEPTH` for free the way routing `areas` back through
+    // `walkLayoutKeys` at an unchanged depth would.
+    if (Array.isArray(candidate.areas)) {
+      for (const area of candidate.areas) {
+        const items = area && typeof area === "object" ? (area as { items?: unknown }).items : undefined;
+        if (Array.isArray(items)) walkLayoutKeys(items, into, depth + 1);
+      }
     }
+    if (Array.isArray(candidate.items)) walkLayoutKeys(candidate.items, into, depth + 1);
   }
 }
 
