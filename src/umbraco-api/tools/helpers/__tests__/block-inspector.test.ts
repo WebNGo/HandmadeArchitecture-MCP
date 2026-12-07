@@ -15,8 +15,11 @@ import {
   enrichBlockNotFoundError,
   extractBlocks,
   findSettingsKey,
+  inDisplayOrder,
   isBlockListOrGridValue,
   isRteWithBlocks,
+  layoutBlockOrder,
+  rteMarkupBlockOrder,
 } from "../block-inspector.js";
 
 const CONTENT_KEY = "aaaaaaaa-1111-4111-8111-111111111111";
@@ -169,6 +172,98 @@ describe("collectBlockProperties", () => {
     expect(collectBlockProperties(values, "sidebar")).toHaveLength(1);
     expect(collectBlockProperties(values, "sidebar")[0].propertyAlias).toBe("sidebar");
     expect(collectBlockProperties(values, "nope")).toEqual([]);
+  });
+});
+
+describe("display order (#407)", () => {
+  const KEY_A = "a1a1a1a1-0000-4000-8000-00000000000a";
+  const KEY_B = "b2b2b2b2-0000-4000-8000-00000000000b";
+  const KEY_C = "c3c3c3c3-0000-4000-8000-00000000000c";
+  const KEY_P = "d4d4d4d4-0000-4000-8000-00000000000d";
+
+  const keysOf = (blocks: Array<{ contentKey: string }>) => blocks.map((b) => b.contentKey);
+
+  it("orders BlockList blocks by layout, not contentData (after a move-block)", () => {
+    // The exact shape from the issue: move-block put C first in layout only.
+    const [property] = collectBlockProperties([{
+      alias: "mainContent",
+      editorAlias: "Umbraco.BlockList",
+      value: {
+        contentData: [blockEntry(KEY_A), blockEntry(KEY_B), blockEntry(KEY_C)],
+        settingsData: [],
+        layout: { "Umbraco.BlockList": [{ contentKey: KEY_C }, { contentKey: KEY_A, settingsKey: SETTINGS_KEY }, { contentKey: KEY_B }] },
+        expose: [],
+      },
+    }]);
+    expect(keysOf(property.blocks)).toEqual([KEY_C, KEY_A, KEY_B]);
+    expect(property.blocks[1].settingsKey).toBe(SETTINGS_KEY);
+    expect(property.blocks.some((b) => b.orphaned)).toBe(false);
+  });
+
+  it("walks BlockGrid layout depth-first: each block, then the blocks in its areas", () => {
+    const value = {
+      contentData: [blockEntry(KEY_A), blockEntry(KEY_B), blockEntry(KEY_C), blockEntry(KEY_P)],
+      settingsData: [],
+      layout: {
+        "Umbraco.BlockGrid": [
+          { contentKey: KEY_P, areas: [{ key: "area-1", items: [{ contentKey: KEY_B, areas: [] }, { contentKey: KEY_A, areas: [] }] }] },
+          { contentKey: KEY_C, areas: [] },
+        ],
+      },
+      expose: [],
+    };
+    expect(layoutBlockOrder(value)).toEqual([KEY_P, KEY_B, KEY_A, KEY_C]);
+    const [property] = collectBlockProperties([{ alias: "grid", editorAlias: "Umbraco.BlockGrid", value }]);
+    expect(keysOf(property.blocks)).toEqual([KEY_P, KEY_B, KEY_A, KEY_C]);
+  });
+
+  it("orders RTE blocks by their position in the markup", () => {
+    const markup = `<umb-rte-block data-content-key="${KEY_B}"><!--Umbraco-Block--></umb-rte-block>`
+      + `<p>text <umb-rte-block-inline data-content-key='${KEY_A}'></umb-rte-block-inline></p>`;
+    expect(rteMarkupBlockOrder(markup)).toEqual([KEY_B, KEY_A]);
+    const [property] = collectBlockProperties([{
+      alias: "body",
+      value: {
+        markup,
+        blocks: {
+          contentData: [blockEntry(KEY_A), blockEntry(KEY_B)],
+          settingsData: [],
+          // The RTE layout can disagree with the markup; the markup is what renders.
+          layout: { "Umbraco.RichText": [{ contentKey: KEY_A }, { contentKey: KEY_B }] },
+          expose: [],
+        },
+      },
+    }]);
+    expect(keysOf(property.blocks)).toEqual([KEY_B, KEY_A]);
+  });
+
+  it("lists contentData entries with no layout entry last, marked orphaned, instead of dropping them", () => {
+    const [property] = collectBlockProperties([{
+      alias: "mainContent",
+      editorAlias: "Umbraco.BlockList",
+      value: {
+        contentData: [blockEntry(KEY_A), blockEntry(KEY_B), blockEntry(KEY_C)],
+        settingsData: [],
+        layout: { "Umbraco.BlockList": [{ contentKey: KEY_C }, { contentKey: KEY_A }] },
+        expose: [],
+      },
+    }]);
+    expect(keysOf(property.blocks)).toEqual([KEY_C, KEY_A, KEY_B]);
+    expect(property.blocks[0]).not.toHaveProperty("orphaned");
+    expect(property.blocks[2].orphaned).toBe(true);
+  });
+
+  it("skips layout keys with no content and duplicate layout keys", () => {
+    const blocks = [blockEntry(KEY_A), blockEntry(KEY_B)].map((b) => ({
+      contentKey: b.key, contentTypeKey: b.contentTypeKey, properties: [],
+    }));
+    expect(keysOf(inDisplayOrder(blocks, [KEY_B, "missing", KEY_B, KEY_A]))).toEqual([KEY_B, KEY_A]);
+  });
+
+  it("keeps contentData order when the value has no layout at all", () => {
+    const blocks = [{ contentKey: KEY_B, contentTypeKey: "", properties: [] }, { contentKey: KEY_A, contentTypeKey: "", properties: [] }];
+    expect(layoutBlockOrder({ contentData: [] })).toBeNull();
+    expect(inDisplayOrder(blocks, null)).toBe(blocks);
   });
 });
 

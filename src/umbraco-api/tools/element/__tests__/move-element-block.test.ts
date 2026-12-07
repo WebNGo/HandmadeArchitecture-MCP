@@ -25,6 +25,7 @@ import {
   type ElementBlockFixture,
 } from "./setup.js";
 import moveElementBlockTool from "../put/move-element-block.js";
+import inspectElementBlocksTool from "../get/inspect-element-blocks.js";
 import { mcpClientManager } from "../../../mcp-client.js";
 import { callTool } from "../../../../testing/call-tool-with-validation.js";
 
@@ -86,6 +87,13 @@ describe("move-element-block", () => {
     const layout = await readLayout(fixture);
     expect(layout.map((e: any) => e.contentKey)).toEqual([fixture.seededBlockNoSettingsKey, fixture.seededBlockKey]);
     expect(layout[1].settingsKey).toBe(fixture.seededSettingsKey);
+
+    // inspect-element-blocks reads the moved order back, not contentData order (#407).
+    const inspected = await callTool(inspectElementBlocksTool, { id: fixture.elementId, propertyAlias: fixture.propertyAlias }, extra);
+    expect(inspected.isError).toBeFalsy();
+    const [property] = (getStructuredContent(inspected) as any).blockProperties;
+    expect(property.blocks.map((b: any) => b.contentKey)).toEqual([fixture.seededBlockNoSettingsKey, fixture.seededBlockKey]);
+    expect(property.blocks[1].settingsKey).toBe(fixture.seededSettingsKey);
   }, 60000);
 
   it("moves a block before another", async () => {
