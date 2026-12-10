@@ -26,7 +26,8 @@ A live-MCP audit campaign in `docs/audits/mcp-live-validation/` exercised every 
 - `v19/dev` / `v19/main` — the Umbraco 19 line (`@umbraco-cms/mcp-dev` 19.x, net11.0),
   same relationship as `dev`/`main`, mirroring the Dev MCP's v19 line. Releases ship from
   `v19/main`: a merge there with a new `package.json` version publishes to MyGet + npm
-  (dist-tag from the version suffix, e.g. `beta`) via `build/azure-pipelines.yml`, and
+  (dist-tag from the version suffix: `alpha`/`beta`/`rc`, or `latest` for a stable
+  version such as `19.0.0`) via `build/azure-pipelines.yml`, and
   `release-tag.yml` (which on this line triggers on `v19/main`) creates the tag + GitHub
   Release. PRs into `v19/dev` / `v19/main` run the test suite; PRs into `v19/main` also
   run evals. Feature branches for this line are based on `v19/dev` (by hand, as above).
@@ -197,7 +198,7 @@ the stdio server.
 |--------|------------|
 | Content | `content`, `publishing`, `versioning` |
 | Media | `media`, `media-management` |
-| Elements | `element` (Umbraco 18 Library section) |
+| Elements | `element` (Library section, Umbraco 18+) |
 | Structure | `blueprint`, `site-structure`, `tag`, `dictionary`, `redirect`, `relationships` |
 | Translation | `language`, `translation` |
 | Bulk | `bulk-operations` |
@@ -234,7 +235,7 @@ entries, and the tree-walk audit — its own change.
 Custom fields defined in `config/server-config.ts`.
 
 **Umbraco-major version guard** (`config/version-guard.ts`, #247). This package's
-major tracks the Umbraco major it targets (18.x on `dev`/`main`, 17.x on `v17/*`),
+major tracks the Umbraco major it targets (18.x on `dev`/`main`, 17.x on `v17/*`, 19.x on `v19/*`),
 so the guard checks against the package major, not a generated constant.
 
 - **Stdio blocks once**, the same as `@umbraco-cms/mcp-dev`: `src/index.ts` runs the
