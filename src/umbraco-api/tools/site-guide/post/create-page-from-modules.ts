@@ -7,6 +7,7 @@ import { resolveEditorAliases } from "../../content/helpers/resolve-editor-alias
 import { resolvePageCulture } from "../../content/helpers/resolve-page-culture.js";
 import { fetchModuleGuide } from "../helpers/module-guide-api.js";
 import { buildModulesValue } from "../helpers/module-values.js";
+import { missingRequiredValues } from "../helpers/required-values.js";
 
 const inputSchema = {
   name: z.string().describe("The name of the page to create"),
@@ -21,6 +22,7 @@ const inputSchema = {
     alias: z.string(),
     value: z.any(),
   })).optional().describe("Properties of the page itself, such as seoTitle and seoDescription (get-document-type lists them). For tipoDeProyecto call list-project-types first."),
+  allowMissingRequired: z.boolean().optional().describe("Create the draft even though required properties of the page are empty. Only after the editor said they cannot provide them yet."),
   newProjectTypes: z.array(z.string()).optional().describe("Project types that do not exist yet. Only after the editor agreed to create them: each one adds a filter to the website."),
 };
 
@@ -40,7 +42,7 @@ const tool: ToolDefinition<typeof inputSchema, typeof outputSchema> = {
   slices: ["create"],
   annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
   chainedDeps: ["create-document", "get-document-type-by-id", "get-data-types-by-id-array", "get-language"],
-  handler: async ({ name, documentTypeId, parentId, culture, modules, pageValues, newProjectTypes }) => {
+  handler: async ({ name, documentTypeId, parentId, culture, modules, pageValues, newProjectTypes, allowMissingRequired }) => {
     const guideResult = await fetchModuleGuide(documentTypeId);
     if (!guideResult.ok) return guideResult.errorResult;
     const { modulesProperty, modulesVaryByCulture, modules: available } = guideResult.guide;
@@ -56,6 +58,15 @@ const tool: ToolDefinition<typeof inputSchema, typeof outputSchema> = {
     const cultureResult = await resolvePageCulture(documentTypeId, culture);
     if (!cultureResult.ok) return cultureResult.errorResult;
     const { culture: pageCulture, documentType, siteCultures } = cultureResult;
+
+    const missing = allowMissingRequired ? [] : missingRequiredValues(documentType.properties, pageValues);
+    if (missing.length > 0) {
+      return createToolResultError({
+        status: 400,
+        title: "Nothing was created",
+        detail: `Required page properties are empty: ${missing.join(", ")}. Send them in "pageValues" (upload the file first if it is an image). If the editor cannot provide them yet, ask, then use allowMissingRequired.`,
+      });
+    }
 
     const resolved = await resolveEditorAliases(documentTypeId, pageValues, { defaultCulture: pageCulture, documentType, siteCultures });
     if (!resolved.ok) return resolved.errorResult;
