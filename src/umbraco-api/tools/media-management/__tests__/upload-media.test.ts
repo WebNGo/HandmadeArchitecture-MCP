@@ -49,7 +49,7 @@ describe("upload-media", () => {
   it("should upload an image from a remote URL to the root of the media library", async () => {
     const result = await callTool(
       uploadMediaTool,
-      { sourceType: "url", fileUrl: serverUrl, name: UPLOAD_FROM_URL_NAME, mediaTypeName: "Image" },
+      { sourceType: "url", fileUrl: serverUrl, name: UPLOAD_FROM_URL_NAME, mediaTypeName: "Image", altText: "A test pixel" },
       extra,
     );
 
@@ -76,6 +76,7 @@ describe("upload-media", () => {
         },
         name: UPLOAD_FROM_FILE_NAME,
         mediaTypeName: "Image",
+        altText: "A test pixel",
       },
       extra,
     );
@@ -95,6 +96,7 @@ describe("upload-media", () => {
         fileAsBase64: TINY_PNG_BASE64,
         name: UPLOAD_FROM_BASE64_NAME,
         mediaTypeName: "Image",
+        altText: "A test pixel",
       },
       extra,
     );

@@ -1,37 +1,13 @@
 import { z } from "zod";
 import { withStandardDecorators, createToolResult, createToolResultError, ToolDefinition } from "@umbraco-cms/mcp-server-sdk";
-import { chainCms, type ChainError } from "../../../cms-chain.js";
-import { buildChainedCursor } from "../../helpers/tree-walker.js";
-import { isFolderAlias, resolveMediaTypeAliases } from "../../media/helpers/resolve-media-type.js";
+import { chainCms } from "../../../cms-chain.js";
+import { listMediaItems, type MediaItem } from "../../media/helpers/list-media.js";
 import { typeKey } from "../helpers/project-types.js";
 
 const GALLERY = "Galería";
-const PAGE_SIZE = 100;
-
-type Item = { id: string; name: string; isFolder: boolean };
-
-async function listItems(parentId?: string): Promise<{ ok: true; items: Item[] } | ChainError> {
-  const items: Item[] = [];
-  for (let skip = 0; ; skip += PAGE_SIZE) {
-    const cursor = buildChainedCursor(skip, PAGE_SIZE);
-    const result = parentId
-      ? await chainCms("get-media-children", { parentId, cursor })
-      : await chainCms("get-media-root", { cursor });
-    if (!result.ok) return result;
-
-    const page = result.data.items ?? [];
-    const aliases = await resolveMediaTypeAliases(page.map((i) => i.mediaType?.id));
-    items.push(...page.map((i) => ({
-      id: i.id,
-      name: i.variants?.[0]?.name ?? "",
-      isFolder: isFolderAlias(aliases.get(i.mediaType?.id ?? "") ?? ""),
-    })));
-    if (page.length < PAGE_SIZE) return { ok: true, items };
-  }
-}
 
 /** Reuses a folder with the same name (whatever its case or accents), or creates it. */
-async function findOrCreate(name: string, siblings: Item[], parentId?: string) {
+async function findOrCreate(name: string, siblings: MediaItem[], parentId?: string) {
   const found = siblings.find((i) => i.isFolder && typeKey(i.name) === typeKey(name));
   if (found) return { ok: true as const, id: found.id, name: found.name, created: false };
 
@@ -71,23 +47,23 @@ const tool: ToolDefinition<typeof inputSchema, typeof outputSchema> = {
       return createToolResultError({ status: 400, title: "Missing name", detail: "pageName needs letters or numbers." });
     }
 
-    const root = await listItems();
+    const root = await listMediaItems();
     if (!root.ok) return root.errorResult;
     const folder = await findOrCreate(pageName.trim(), root.items);
     if (!folder.ok) return folder.errorResult;
 
-    const content = folder.created ? { ok: true as const, items: [] } : await listItems(folder.id);
+    const content = folder.created ? { ok: true as const, items: [] } : await listMediaItems(folder.id);
     if (!content.ok) return content.errorResult;
 
-    const files = (items: Item[]) => items.filter((i) => !i.isFolder).map(({ id, name }) => ({ id, name }));
-    const describe = (f: { id: string; name: string; created: boolean }, items: Item[]) =>
+    const files = (items: MediaItem[]) => items.filter((i) => !i.isFolder).map(({ id, name }) => ({ id, name }));
+    const describe = (f: { id: string; name: string; created: boolean }, items: MediaItem[]) =>
       ({ id: f.id, name: f.name, created: f.created, files: files(items) });
 
     let galleryResult = null;
     if (gallery) {
       const sub = await findOrCreate(GALLERY, content.items, folder.id);
       if (!sub.ok) return sub.errorResult;
-      const inside = sub.created ? { ok: true as const, items: [] } : await listItems(sub.id);
+      const inside = sub.created ? { ok: true as const, items: [] } : await listMediaItems(sub.id);
       if (!inside.ok) return inside.errorResult;
       galleryResult = describe(sub, inside.items);
     }

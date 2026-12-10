@@ -1,6 +1,7 @@
 import { z } from "zod";
-import { withStandardDecorators, createToolResult, ToolDefinition } from "@umbraco-cms/mcp-server-sdk";
+import { withStandardDecorators, createToolResult, createToolResultError, ToolDefinition } from "@umbraco-cms/mcp-server-sdk";
 import { chainCms } from "../../../cms-chain.js";
+import { listMediaItems } from "../../media/helpers/list-media.js";
 
 const BASE64_MAX_KIB = 10;
 
@@ -23,6 +24,7 @@ const inputSchema = {
   ),
   fileAsBase64: z.string().optional().describe(`Base64-encoded file data (required if sourceType is 'base64'). HARD LIMIT: decoded payload must be ≤${BASE64_MAX_KIB} KiB; the server rejects anything larger because LLMs reliably truncate big base64 strings or substitute thumbnail previews, both producing corrupt files. Use sourceType='url' or 'file' for everything bigger.`),
   parentId: z.guid().optional().describe("Parent folder ID (defaults to root)"),
+  altText: z.string().optional().describe("REQUIRED when mediaTypeName is 'Image': one short sentence saying what the picture shows, in the language of the website. Do not invent it: if you cannot see the image, ask the person."),
 };
 
 const outputSchema = z.object({
@@ -30,6 +32,21 @@ const outputSchema = z.object({
   name: z.string(),
   id: z.string(),
 });
+
+/** Writes the alternative text on a just-uploaded image, keeping its other values. */
+async function setAltText(id: string, altText: string): Promise<boolean> {
+  const media = await chainCms("get-media-by-id", { id });
+  if (!media.ok) return false;
+  const values = media.data.values.filter((v) => v.alias !== "altAttribute");
+  const updated = await chainCms("update-media", {
+    id,
+    data: {
+      values: [...values, { alias: "altAttribute", value: altText, culture: null, segment: null }],
+      variants: media.data.variants,
+    },
+  });
+  return updated.ok;
+}
 
 const tool: ToolDefinition<typeof inputSchema, typeof outputSchema> = {
   name: "upload-media",
@@ -49,15 +66,45 @@ const tool: ToolDefinition<typeof inputSchema, typeof outputSchema> = {
   - File: any other file type
   - Custom: any custom media type created in Umbraco
 
+  Images need altText. A file whose name is already in the target folder is not uploaded again: the existing item is returned, so use a different name for a different file.
+
   Use create-media-folder first if you need to organise the upload into a specific folder, then pass that folder's id as parentId.`,
   inputSchema,
   outputSchema,
   slices: ["create"],
   annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
   _meta: { "openai/fileParams": ["file"] },
-  handler: async (args) => {
+  handler: async ({ altText, ...args }) => {
+    const alt = altText?.trim();
+    const isImage = args.mediaTypeName.toLowerCase() === "image";
+    if (isImage && !alt) {
+      return createToolResultError({
+        status: 400,
+        title: "Missing alternative text",
+        detail: "Every image needs altText: one short sentence saying what it shows. If you cannot see the image, ask the person.",
+      });
+    }
+
+    const folder = await listMediaItems(args.parentId);
+    if (!folder.ok) return folder.errorResult;
+    const wanted = args.name.trim().toLowerCase();
+    const existing = folder.items.find((i) => !i.isFolder && i.name.trim().toLowerCase() === wanted);
+    if (existing) {
+      return createToolResult({
+        message: `"${existing.name}" is already in this folder, so nothing was uploaded. Reuse it, or choose another name if it is a different file.`,
+        id: existing.id,
+        name: existing.name,
+      });
+    }
+
     const result = await chainCms("create-media", args);
     if (!result.ok) return result.errorResult;
+    if (isImage && alt && !(await setAltText(result.data.id, alt))) {
+      return createToolResult({
+        ...result.data,
+        message: `${result.data.message} The alternative text could not be saved: set altAttribute with edit-media.`,
+      });
+    }
     return createToolResult(result.data);
   },
 };

@@ -36,6 +36,7 @@ import { SERVER_INSTRUCTIONS } from "./server-instructions.js";
 import { registerCmsChainedServer } from "./umbraco-api/cms-chained-server.js";
 import { applyWorkerDryRun } from "./config/worker-dry-run.js";
 import { UMBRACO_TARGET_MAJOR } from "./config/version-guard.js";
+import { isLandingRequest, landingPage } from "./landing/landing-page.js";
 import packageJson from "../package.json" with { type: "json" };
 
 // @umbraco-cms/mcp-hosted's HostedMcpEnv doesn't read UMBRACO_DRY_RUN (unlike
@@ -152,6 +153,11 @@ const provider = new OAuthProvider({
   clientRegistrationEndpoint: "/register",
   // Advertise and accept S256 only (the authorize handler also enforces it).
   allowPlainPKCE: false,
+  // A signed-in assistant gets a new access token every hour and must sign in
+  // again after 30 days. Umbraco's own lifetimes (HostedMcp in the website's
+  // appsettings) also apply: 7 days without use ends the session sooner.
+  accessTokenTTL: 60 * 60,
+  refreshTokenTTL: 30 * 24 * 60 * 60,
   // Registered clients never expire (the 0.8.x default is 90 days).
   clientRegistrationTTL: undefined,
 });
@@ -160,6 +166,7 @@ const workerExport = createWorkerExport(provider, options);
 
 export default {
   async fetch(request: Request, env: HostedMcpEnv, ctx: ExecutionContext): Promise<Response> {
+    if (isLandingRequest(request)) return landingPage(request);
     // Load mcp-dev only for requests that read the chained server's config
     // synchronously (see needsCmsCollections). Other requests skip it, and MCP
     // sessions load it themselves in init(). A failed load is logged and the

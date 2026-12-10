@@ -116,5 +116,5 @@ export const CHAINED_DEPS: Record<string, readonly string[]> = {
   "update-dictionary": ["get-dictionary", "update-dictionary-item"],
   "update-language": ["get-language-by-iso-code", "update-language"],
   "update-member": ["get-member", "update-member"],
-  "upload-media": ["create-media", "get-media-by-id"],
+  "upload-media": ["create-media", "get-media-by-id", "get-media-children", "get-media-root", "update-media"],
 };

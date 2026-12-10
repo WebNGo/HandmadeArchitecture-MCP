@@ -29,7 +29,7 @@ On this website a page is a list of modules (sections such as text, image galler
 - Use only the facts, dates, names and images the editor gives you. Ask for what is missing.
 - Keep the media library tidy: before uploading for a page or project, call \`prepare-media-folders\` and upload into the folders it returns, never to the root.
 - Project types (\`tipoDeProyecto\`) are the website's filters: call \`list-project-types\` and reuse one. Create a new one only when the editor says so.
-- Give every image you upload a descriptive alternative text (\`altAttribute\`, set with \`edit-media\`).
+- Give every image a descriptive alternative text: \`upload-media\` requires it (\`altText\`). To change it later, use \`edit-media\` (\`altAttribute\`).
 - If the site has no module guide, carry on with the other content tools.
 - The guide is in Spanish. Always answer in the editor's language.
 
