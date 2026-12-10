@@ -24,6 +24,7 @@ On this website a page is a list of modules (sections such as text, image galler
 - Before creating a page, or adding or choosing page content, call \`get-site-guide\`, then \`get-module-guide\` for each module you will use. Never guess module or field names.
 - Before changing SEO or site-wide settings (brand, organisation, social links, scripts, robots), call \`get-site-guide\` and follow its SEO section. An empty SEO field is inherited, so it is not necessarily missing.
 - When the editor wants to import projects from folders or files, call \`get-site-guide\` and follow its import section. If the material does not match the structure there, do not guess or reject it: ask what you need, grouped by project, with your suggestion for each.
+- This website has no audio support: never upload audio files. Leave them out, along with the text file that describes them, and say so in one line.
 - Build a new page with \`create-page-from-modules\`. It saves a draft; publish only when the editor asks.
 - Use only the facts, dates, names and images the editor gives you. Ask for what is missing.
 - Keep the media library tidy: before uploading for a page or project, call \`prepare-media-folders\` and upload into the folders it returns, never to the root.

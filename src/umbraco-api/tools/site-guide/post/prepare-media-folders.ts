@@ -93,7 +93,7 @@ const tool: ToolDefinition<typeof inputSchema, typeof outputSchema> = {
     }
 
     return createToolResult({
-      instructions: `Upload the main image into "folder" with the name "Imagen Principal". Upload every other photo and video into "gallery". Point the Galería module at "gallery". Videos are stored there but the gallery module only shows images.`,
+      instructions: `Upload the main image into "folder" with the name "Imagen Principal". Upload every other photo and video into "gallery". Point the Galería module at "gallery". Videos are stored there but the gallery module only shows images. Do not upload audio files: the website has no audio support.`,
       folder: describe(folder, content.items),
       gallery: galleryResult,
     });
