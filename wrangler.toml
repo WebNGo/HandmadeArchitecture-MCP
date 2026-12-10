@@ -11,7 +11,7 @@
 # Local dev: npx wrangler dev
 # (Create .dev.vars with secrets for local development)
 
-name = "my-umbraco-mcp"
+name = "handmade-umbraco-mcp"
 main = "src/worker.ts"
 compatibility_date = "2025-02-24"
 compatibility_flags = ["nodejs_compat"]
@@ -21,7 +21,7 @@ compatibility_flags = ["nodejs_compat"]
 # Then replace the id below with the output
 [[kv_namespaces]]
 binding = "OAUTH_KV"
-id = "YOUR_KV_NAMESPACE_ID"
+id = "b6cd79fb7cae41a8a04cb9533626224c"
 
 # Durable Objects for stateful MCP sessions
 [durable_objects]
