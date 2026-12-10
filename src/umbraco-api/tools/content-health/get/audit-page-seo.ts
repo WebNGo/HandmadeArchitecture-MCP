@@ -4,8 +4,8 @@ import { chainCms } from "../../../cms-chain.js";
 import { extractHeadings, extractImages, countWords, extractTextContent, stripHtml } from "../../helpers/tree-walker.js";
 import { fetchPrimaryPublishedUrl } from "../../helpers/preview-url.js";
 
-const TITLE_ALIASES = ["pageTitle", "title", "metaTitle", "seoTitle"];
-const META_DESC_ALIASES = ["metaDescription", "seoMetaDescription", "description"];
+const TITLE_ALIASES = ["seoTitle", "pageTitle", "title", "metaTitle"];
+const META_DESC_ALIASES = ["seoDescription", "metaDescription", "seoMetaDescription", "description"];
 
 const inputSchema = {
   id: z.guid().describe("The ID of the content page to audit"),

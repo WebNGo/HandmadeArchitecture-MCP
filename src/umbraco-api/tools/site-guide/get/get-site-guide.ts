@@ -13,7 +13,7 @@ const outputSchema = z.object({
 
 const tool: ToolDefinition<typeof inputSchema, typeof outputSchema> = {
   name: "get-site-guide",
-  description: "Read this FIRST, before creating a page or adding or choosing page content. Returns this website's guide (page types, rules, which module to use when) and the list of modules with what each one is for. A module is a section of a page. Then call get-module-guide for each module you plan to use.",
+  description: "Read this FIRST, before creating a page, adding or choosing page content, or changing SEO or site-wide settings. Returns this website's guide (page types, rules, which module to use when, how SEO and global settings work) and the list of modules with what each one is for. A module is a section of a page. Then call get-module-guide for each module you plan to use.",
   inputSchema,
   outputSchema,
   slices: ["read"],
