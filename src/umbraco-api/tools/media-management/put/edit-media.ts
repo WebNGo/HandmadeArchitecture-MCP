@@ -6,7 +6,7 @@ const inputSchema = {
   id: z.guid().describe("The ID of the media item to edit"),
   name: z.string().optional().describe("Optional new display name for the media item"),
   values: z.array(z.object({
-    alias: z.string().describe("The property alias (e.g. 'altText' for image alt text on the default Image media type)"),
+    alias: z.string().describe("The property alias (e.g. 'altAttribute' for image alt text, 'descripciN' for the description)"),
     value: z.any().describe("The new property value"),
     culture: z.string().nullable().optional(),
     segment: z.string().nullable().optional(),
@@ -22,7 +22,7 @@ const outputSchema = z.object({
 
 const tool: ToolDefinition<typeof inputSchema, typeof outputSchema> = {
   name: "edit-media",
-  description: "Update properties on a media item — commonly used to set alt text (e.g. 'altText' on the default Image media type) or rename an item. Call get-media-type first to discover valid property aliases. Does not move the item (use move-media instead).",
+  description: "Update properties on a media item — commonly used to set alt text ('altAttribute' on images on this website), the description shown when a visitor enlarges an image or video ('descripciN'), or rename an item. Call get-media-type first to discover valid property aliases. Does not move the item (use move-media instead).",
   inputSchema,
   outputSchema,
   slices: ["update"],
