@@ -31,31 +31,44 @@ function render(address: string, nonce: string): string {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <title>Handmade Architecture · Asistente de contenido</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23ff4438'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23464646'/%3E%3Cpath d='M7 22h18' stroke='%23ff4438' stroke-width='3'/%3E%3C/svg%3E">
 <style nonce="${nonce}">
   @font-face { font-family: "Outfit"; src: url(data:font/woff2;base64,${OUTFIT_WOFF2}) format("woff2"); font-weight: 100 900; }
   @font-face { font-family: "Dolce Vita"; src: url(data:font/woff;base64,${DOLCE_VITA_WOFF}) format("woff"); }
+  /* The website's colours: its greys, white lines, and the orange only as a line */
+  :root { --grey: #464646; --panel: rgb(30 30 30 / .72); --line: rgb(255 255 255 / .28); --soft: rgb(255 255 255 / .78); --orange: #ff4438; }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body { min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center;
-    padding: 2.5rem 1.25rem; background: #1d0906; color: #fff; font: 300 1.05rem/1.6 "Outfit", "Futura", "Century Gothic", sans-serif; }
+    padding: 2.5rem 1.25rem; background: var(--grey); color: #fff; font: 300 1.05rem/1.6 "Outfit", "Futura", "Century Gothic", sans-serif; }
   main { width: 100%; max-width: 34rem; text-align: center; }
   .bridge { display: flex; align-items: center; justify-content: center; gap: 1rem; }
   .logo { width: min(13rem, 52vw); height: auto; flex: none; }
-  .wire { display: flex; align-items: center; gap: .5rem; color: #ff4438; flex: 1; max-width: 7rem; }
-  .wire::before, .wire::after { content: ""; flex: 1; border-top: 1px dashed currentColor; }
-  .wire svg { flex: none; }
+  .wire { display: flex; align-items: center; gap: .5rem; flex: 1; max-width: 7rem; }
+  .wire::before, .wire::after { content: ""; flex: 1; border-top: 1px solid var(--line); }
+  .wire svg { flex: none; color: var(--orange); }
   .umbraco { width: 3rem; height: 3rem; flex: none; }
   h1 { font: 400 clamp(2rem, 7vw, 2.75rem)/1.15 "Dolce Vita", "Outfit", sans-serif; margin: 3rem 0 .75rem; }
-  .lead { color: rgb(255 255 255 / .78); text-wrap: balance; }
-  .address { display: flex; flex-wrap: wrap; gap: .5rem; margin: 2rem 0; padding: .5rem; border: 1px solid rgb(255 255 255 / .28); }
+  .lead { color: var(--soft); text-wrap: balance; }
+  .address { display: flex; flex-wrap: wrap; gap: .5rem; margin: 2rem 0; padding: .5rem; background: var(--panel); border: 1px solid var(--line); }
   code { flex: 1; align-self: center; padding: .25rem .5rem; font: inherit; font-weight: 400; overflow-wrap: anywhere; user-select: all; }
-  button { font: 500 1rem "Outfit", sans-serif; padding: .65rem 1.5rem; border: 0; background: #ff4438; color: #1d0906; cursor: pointer; }
+  button { font: 400 1rem "Outfit", sans-serif; padding: .65rem 1.5rem; border: 1px solid var(--line); border-bottom-color: var(--orange);
+    background: transparent; color: #fff; cursor: pointer; }
+  button:hover { border-color: var(--orange); }
   button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
-  ol { list-style: none; counter-reset: step; text-align: left; }
-  li { counter-increment: step; display: flex; gap: 1rem; padding: .8rem 0; border-top: 1px solid rgb(255 255 255 / .28); }
-  li::before { content: counter(step, decimal-leading-zero); color: #ff4438; font-weight: 500; }
-  footer { margin-top: 3rem; font-size: .85rem; color: rgb(255 255 255 / .6); }
-  footer a { color: inherit; }
+  .tabs { display: grid; grid-template-columns: 1fr 1fr; text-align: left; }
+  .tabs input { position: absolute; opacity: 0; pointer-events: none; }
+  .tabs label { grid-row: 1; padding: .7rem; text-align: center; border-bottom: 1px solid var(--line); color: var(--soft); cursor: pointer; }
+  #claude:checked ~ [for="claude"], #chatgpt:checked ~ [for="chatgpt"] { color: #fff; border-bottom: 2px solid var(--orange); }
+  #claude:focus-visible ~ [for="claude"], #chatgpt:focus-visible ~ [for="chatgpt"] { outline: 2px solid #fff; }
+  .panel { display: none; grid-row: 2; grid-column: 1 / -1; }
+  #claude:checked ~ .claude, #chatgpt:checked ~ .chatgpt { display: block; }
+  ol { list-style: none; counter-reset: step; }
+  li { counter-increment: step; display: flex; gap: 1rem; padding: .8rem 0; border-bottom: 1px solid var(--line); }
+  li::before { content: counter(step, decimal-leading-zero); color: var(--soft); font-weight: 500; }
+  .note { padding-top: .8rem; font-size: .9rem; color: var(--soft); }
+  strong { font-weight: 500; }
+  footer { margin-top: 3rem; font-size: .85rem; color: var(--soft); }
+  footer a { color: inherit; text-decoration-color: var(--orange); text-underline-offset: 4px; }
 </style>
 </head>
 <body>
@@ -71,11 +84,30 @@ function render(address: string, nonce: string): string {
     <code id="address">${escapeHtml(address)}</code>
     <button type="button" id="copy" aria-live="polite">Copiar</button>
   </div>
-  <ol>
-    <li><span>Copia la dirección.</span></li>
-    <li><span>En Claude, abre Ajustes, entra en Conectores y añade un conector personalizado con esa dirección.</span></li>
-    <li><span>Inicia sesión con tu usuario de Umbraco y empieza a pedir cambios.</span></li>
-  </ol>
+  <div class="tabs" role="radiogroup" aria-label="Elige tu asistente">
+    <input type="radio" name="assistant" id="claude" checked>
+    <input type="radio" name="assistant" id="chatgpt">
+    <label for="claude">Claude</label>
+    <label for="chatgpt">ChatGPT</label>
+    <section class="panel claude">
+      <ol>
+        <li><span>Copia la dirección de arriba.</span></li>
+        <li><span>En Claude, abre <strong>Customize → Connectors</strong>, pulsa <strong>Add</strong> y elige <strong>Custom → Web</strong>.</span></li>
+        <li><span>Pega la dirección y pulsa <strong>Add</strong>.</span></li>
+        <li><span>Pulsa <strong>Connect</strong> e inicia sesión con tu usuario de Umbraco.</span></li>
+      </ol>
+      <p class="note">En los planes Team y Enterprise, el conector lo añade primero el propietario de la organización.</p>
+    </section>
+    <section class="panel chatgpt">
+      <ol>
+        <li><span>Copia la dirección de arriba.</span></li>
+        <li><span>En chatgpt.com, abre <strong>Plugins</strong>, pulsa <strong>+</strong> y elige <strong>Add custom MCP server</strong>.</span></li>
+        <li><span>Ponle un nombre, pega la dirección y deja la autenticación en <strong>OAuth</strong>.</span></li>
+        <li><span>Acepta el aviso, créalo e inicia sesión con tu usuario de Umbraco.</span></li>
+      </ol>
+      <p class="note">Solo en la versión web y en los planes Business, Enterprise y Edu.</p>
+    </section>
+  </div>
 </main>
 <footer>Desarrollado por <a href="https://webngo.es" target="_blank" rel="noopener noreferrer">WebNGo</a></footer>
 <script nonce="${nonce}">

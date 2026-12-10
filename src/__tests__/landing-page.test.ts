@@ -17,6 +17,8 @@ describe("landing page", () => {
     const html = await response.text();
 
     expect(html).toContain("https://mcp.example.com");
+    expect(html).toContain('<label for="claude">');
+    expect(html).toContain('<label for="chatgpt">');
     expect(html).not.toMatch(/umbraco-cms-editor|Streamable|azurewebsites|v\d+\.\d+\.\d+/);
     expect(response.headers.get("Content-Security-Policy")).toContain("default-src 'none'");
   });
