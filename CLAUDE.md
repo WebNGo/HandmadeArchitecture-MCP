@@ -174,7 +174,7 @@ AI Client → Editor MCP (this server) → CMS Dev MCP (@umbraco-cms/mcp-dev) �
 - In stdio mode, the CMS server runs as a subprocess
 - In hosted mode (worker.ts), the CMS server runs in-process via a client factory
 
-## Tool Collections (24 registered)
+## Tool Collections (25 registered)
 
 `src/collections.ts` is the **single registry** — both entry points consume it
 (`src/index.ts` for stdio, `src/worker.ts` for the hosted worker). A new
@@ -198,6 +198,7 @@ the stdio server.
 | Health | `content-health` |
 | Scheduling | `scheduling` |
 | Other | `notifications`, `recycle-bin`, `account` |
+| WebNGo | `site-guide` (module guide of the WebNGo site template: calls the site's own `webngo/module-guide` and `webngo/project-types` endpoints; `chainCms` checks `tipoDeProyecto` on document writes) |
 | Utilities | `helpers` (not exposed — shared code for bulk-handler, tree-walker, block-inspector) |
 
 **Built but NOT registered:** `content-reporting` and `media-health` exist under

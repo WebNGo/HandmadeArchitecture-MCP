@@ -1,6 +1,18 @@
 import type { CmsTools, CmsToolsName } from "@umbraco-cms/mcp-dev/tool-types";
 import { createToolResultError, extractChainedResult } from "@umbraco-cms/mcp-server-sdk";
 import { mcpClientManager } from "./mcp-client.js";
+import { guardProjectTypes } from "./tools/site-guide/helpers/project-types.js";
+
+/**
+ * Document writes where a value is chosen by the assistant. `update-document` is
+ * left out on purpose: its callers send back what the page already holds.
+ */
+const GUARDED_WRITES: ReadonlySet<string> = new Set([
+  "create-document",
+  "create-and-publish-document",
+  "update-document-properties",
+  "update-and-publish-document",
+]);
 
 /** A chained tool call's failure arm — doesn't depend on the tool name, so other chained result types (e.g. `publishWithDescendants`'s) reuse it instead of hand-duplicating the shape. */
 export type ChainError = { ok: false; errorResult: ReturnType<typeof createToolResultError> };
@@ -84,10 +96,20 @@ function truncateAvailableTools(message: string): string {
 export async function chainCms<TName extends CmsToolsName>(
   toolName: TName,
   args: CmsTools[TName]["input"],
+  { newProjectTypes }: { newProjectTypes?: string[] } = {},
 ): Promise<CmsChainResult<TName>> {
+  let input = args as Record<string, unknown>;
+  if (GUARDED_WRITES.has(toolName)) {
+    const guarded = await guardProjectTypes(input, newProjectTypes);
+    if (!guarded.ok) {
+      return { ok: false, errorResult: createToolResultError({ status: 400, title: "New project type", detail: guarded.detail }) };
+    }
+    input = guarded.args;
+  }
+
   let result: Record<string, unknown>;
   try {
-    result = await mcpClientManager.callTool("cms", toolName, args as Record<string, unknown>);
+    result = await mcpClientManager.callTool("cms", toolName, input);
   } catch (error) {
     // A malformed response from the chained CMS tool (e.g. its own output failing
     // its own schema check) surfaces as a thrown protocol-level McpError from the

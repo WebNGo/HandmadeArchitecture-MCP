@@ -126,6 +126,12 @@ export const toolModes: ToolModeDefinition[] = [
     description: 'Identify which Umbraco backoffice user the MCP server is authenticated as',
     collections: ['account']
   },
+  {
+    name: 'site-guide',
+    displayName: 'Site Guide',
+    description: "Learn the website's page modules and build draft pages with them (WebNGo site template)",
+    collections: ['site-guide']
+  },
 ];
 
 /**
